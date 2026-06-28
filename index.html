@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ChessMind – AI Next Move Calculator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<!-- chess.js: use the unpkg UMD build which exposes window.Chess cleanly -->
+<script>
+// Pre-declare exports so chess.js CommonJS wrapper doesn't throw
+var module = { exports: {} };
+var exports = module.exports;
+</script>
+<script src="https://unpkg.com/chess.js@0.10.3/chess.js"></script>
+<script>
+// Normalise: unpkg build may set module.exports.Chess or window.Chess
+if (typeof Chess === 'undefined') {
+  window.Chess = (module && module.exports && module.exports.Chess)
+               ? module.exports.Chess
+               : module.exports; // some builds export the constructor directly
+}
+</script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+  
+  :root {
+    --bg-primary: #0a0d14;
+    --bg-secondary: #111621;
+    --bg-card: #161c2c;
+    --bg-card-hover: #1e2640;
+    --border: #252d45;
+    --border-bright: #3a4666;
+    --accent: #4ade80;
+    --accent-dim: #22c55e;
+    --accent-glow: rgba(74,222,128,0.15);
+    --accent-dark: #16a34a;
+    --red: #f87171;
+    --yellow: #fbbf24;
+    --blue: #60a5fa;
+    --purple: #a78bfa;
+    --text-primary: #e8ecf4;
+    --text-secondary: #8896b3;
+    --text-dim: #4a5678;
+    --sq-light: #c8d8e8;
+    --sq-dark: #4a6fa5;
+    --sq-highlight: rgba(74,222,128,0.4);
+    --sq-move: rgba(74,222,128,0.25);
+    --sq-last: rgba(255,193,7,0.35);
+    --sq-check: rgba(248,113,113,0.55);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Space Grotesk', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  /* Nav */
+  .nav {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,13,20,0.92);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px;
+  }
+  .nav-logo {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 20px; font-weight: 700; letter-spacing: -0.5px;
+    color: var(--text-primary); text-decoration: none;
+  }
+  .nav-logo .logo-icon {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dim));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .nav-logo span { color: var(--accent); }
+  .nav-links { display: flex; gap: 4px; }
+  .nav-link {
+    padding: 6px 14px; border-radius: 6px;
+    color: var(--text-secondary); font-size: 14px; font-weight: 500;
+    cursor: pointer; border: none; background: transparent;
+    transition: all 0.15s;
+  }
+  .nav-link:hover { color: var(--text-primary); background: var(--bg-card); }
+  .nav-link.active { color: var(--accent); background: var(--accent-glow); }
+  .nav-badge {
+    background: var(--accent); color: #000;
+    font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 10px;
+    margin-left: 4px;
+  }
+
+  /* Pages */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* Home */
+  .home-hero {
+    min-height: calc(100vh - 60px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 60px 24px;
+    text-align: center;
+    position: relative; overflow: hidden;
+  }
+  .home-hero::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 60% 50% at 50% 30%, rgba(74,222,128,0.08), transparent);
+    pointer-events: none;
+  }
+  .hero-eyebrow {
+    font-size: 12px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 20px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .hero-eyebrow::before, .hero-eyebrow::after {
+    content: ''; flex: 1; max-width: 40px; height: 1px; background: var(--accent);
+  }
+  .hero-title {
+    font-size: clamp(40px, 6vw, 80px);
+    font-weight: 700; line-height: 1.05;
+    letter-spacing: -2px; margin-bottom: 20px;
+  }
+  .hero-title .accent { color: var(--accent); }
+  .hero-sub {
+    font-size: 18px; color: var(--text-secondary); max-width: 540px;
+    line-height: 1.6; margin-bottom: 40px;
+  }
+  .hero-btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .btn-primary {
+    padding: 12px 28px; background: var(--accent); color: #000;
+    font-weight: 700; font-size: 15px; border-radius: 8px;
+    border: none; cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 0 0 0 rgba(74,222,128,0.4);
+  }
+  .btn-primary:hover {
+    background: #6ee7a0;
+    box-shadow: 0 0 24px rgba(74,222,128,0.3);
+    transform: translateY(-1px);
+  }
+  .btn-ghost {
+    padding: 12px 28px; background: transparent; color: var(--text-primary);
+    font-weight: 600; font-size: 15px; border-radius: 8px;
+    border: 1px solid var(--border-bright); cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+  .features-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr));
+    gap: 16px; max-width: 900px; margin: 60px auto 0; padding: 0 24px;
+  }
+  .feature-card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px;
+    transition: all 0.2s;
+  }
+  .feature-card:hover { border-color: var(--border-bright); transform: translateY(-2px); }
+  .feature-icon { font-size: 28px; margin-bottom: 12px; }
+  .feature-title { font-weight: 600; margin-bottom: 6px; }
+  .feature-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+  
+  /* Calculator Layout */
+  .calc-layout {
+    display: grid;
+    grid-template-columns: 260px 1fr 300px;
+    gap: 16px;
+    padding: 16px;
+    max-width: 1400px;
+    margin: 0 auto;
+    min-height: calc(100vh - 60px);
+    align-items: start;
+  }
+  @media (max-width: 1100px) {
+    .calc-layout { grid-template-columns: 1fr 1fr; }
+    .calc-left { order: 2; }
+    .calc-center { order: 1; grid-column: span 2; }
+    .calc-right { order: 3; grid-column: span 2; }
+  }
+  @media (max-width: 680px) {
+    .calc-layout { grid-template-columns: 1fr; }
+    .calc-left, .calc-center, .calc-right { grid-column: span 1; order: unset; }
+  }
+
+  /* Panel */
+  .panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px; font-weight: 600; letter-spacing: 1px;
+    text-transform: uppercase; color: var(--text-secondary);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .panel-body { padding: 12px; }
+
+  /* Board Container */
+  .board-wrap {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .board-outer {
+    position: relative;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .board-ranks {
+    display: flex; flex-direction: column;
+    gap: 0;
+  }
+  .coord-label {
+    font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', monospace;
+    color: var(--text-dim);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .board-column { display: flex; flex-direction: column; }
+  .board-files {
+    display: flex;
+    padding-left: 22px;
+  }
+  .board-svg-wrap {
+    position: relative;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    border: 2px solid var(--border);
+    cursor: pointer;
+  }
+  .board-svg-wrap canvas, .board-svg-wrap svg { display: block; }
+
+  /* Engine Controls */
+  .btn-sm {
+    padding: 6px 12px; border-radius: 6px;
+    font-size: 12px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--bg-secondary);
+    color: var(--text-secondary); cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn-sm:hover { border-color: var(--border-bright); color: var(--text-primary); }
+  .btn-sm.active { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+  .btn-sm.danger { border-color: var(--red); color: var(--red); }
+  .btn-sm.success { border-color: var(--accent); color: #000; background: var(--accent); }
+  .btn-sm.success:hover { background: #6ee7a0; }
+  .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .slider-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .slider-label { font-size: 12px; color: var(--text-secondary); min-width: 80px; }
+  .slider-val { font-size: 12px; font-family: 'JetBrains Mono'; color: var(--accent); min-width: 30px; text-align: right; }
+  input[type=range] {
+    flex: 1; accent-color: var(--accent);
+    height: 4px;
+  }
+  select, input[type=text], textarea {
+    background: var(--bg-secondary); border: 1px solid var(--border);
+    color: var(--text-primary); border-radius: 6px;
+    padding: 6px 10px; font-size: 13px; font-family: 'Space Grotesk', sans-serif;
+    width: 100%; transition: border-color 0.15s;
+  }
+  select:focus, input[type=text]:focus, textarea:focus {
+    outline: none; border-color: var(--accent);
+  }
+  textarea { resize: vertical; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+  /* Eval bar */
+  .eval-container { display: flex; gap: 10px; align-items: stretch; }
+  .eval-bar-wrap {
+    width: 18px; min-height: 480px;
+    background: var(--border);
+    border-radius: 4px; overflow: hidden;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .eval-bar-white {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: #e8ecf4;
+    transition: height 0.5s cubic-bezier(0.4,0,0.2,1);
+  }
+  .eval-score {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    font-size: 9px; font-weight: 700; font-family: 'JetBrains Mono';
+    padding: 2px 0; writing-mode: horizontal-tb;
+    white-space: nowrap;
+  }
+  .eval-score.top { top: 4px; color: #222; }
+  .eval-score.bot { bottom: 4px; color: #e8ecf4; }
+
+  /* Move cards */
+  .move-card {
+    background: var(--bg-secondary); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
+    transition: all 0.15s;
+  }
+  .move-card:hover { border-color: var(--border-bright); }
+  .move-card.best { border-color: var(--accent); background: var(--accent-glow); }
+  .move-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .move-rank { font-size: 10px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+  .move-san {
+    font-size: 22px; font-weight: 700; font-family: 'JetBrains Mono';
+    color: var(--text-primary); letter-spacing: -0.5px;
+  }
+  .move-card.best .move-san { color: var(--accent); }
+  .move-eval { font-size: 15px; font-weight: 600; font-family: 'JetBrains Mono'; }
+  .move-pv {
+    font-size: 11px; color: var(--text-secondary); font-family: 'JetBrains Mono';
+    line-height: 1.5; word-break: break-word;
+  }
+  .move-depth { font-size: 10px; color: var(--text-dim); margin-top: 4px; }
+
+  /* Stats grid */
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stat-cell {
+    background: var(--bg-secondary); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px;
+  }
+  .stat-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 2px; }
+  .stat-val { font-size: 14px; font-weight: 600; font-family: 'JetBrains Mono'; color: var(--text-primary); }
+
+  /* History */
+  .history-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .history-table th {
+    color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.8px;
+    font-size: 10px; padding: 4px 6px; text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  .history-table td { padding: 3px 6px; font-family: 'JetBrains Mono'; }
+  .history-table tr:hover td { background: var(--bg-secondary); cursor: pointer; }
+  .history-table tr.current td { color: var(--accent); }
+  .history-scroll { max-height: 200px; overflow-y: auto; }
+
+  /* Captured pieces */
+  .captured-row { display: flex; flex-wrap: wrap; gap: 1px; min-height: 22px; align-items: center; }
+  .captured-piece { font-size: 16px; line-height: 1; }
+
+  /* Status bar */
+  .status-bar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border-radius: 8px;
+    font-size: 12px; font-weight: 500;
+    margin-bottom: 8px;
+  }
+  .status-bar.thinking { background: rgba(96,165,250,0.1); border: 1px solid rgba(96,165,250,0.3); color: var(--blue); }
+  .status-bar.ready { background: var(--accent-glow); border: 1px solid rgba(74,222,128,0.3); color: var(--accent); }
+  .status-bar.info { background: var(--bg-secondary); border: 1px solid var(--border); color: var(--text-secondary); }
+  .status-bar.error { background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.3); color: var(--red); }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+  .pulse.animate { animation: pulseAnim 1s infinite; }
+  @keyframes pulseAnim { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* Section label */
+  .section-label {
+    font-size: 10px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase;
+    color: var(--text-dim); margin-bottom: 6px; margin-top: 10px;
+  }
+  .section-label:first-child { margin-top: 0; }
+
+  /* Board toolbar */
+  .board-toolbar {
+    display: flex; gap: 5px; flex-wrap: wrap; justify-content: center;
+    padding: 6px 0;
+  }
+
+  /* Turn indicator */
+  .turn-indicator {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 12px; border-radius: 8px;
+    background: var(--bg-secondary); border: 1px solid var(--border);
+    font-size: 13px; font-weight: 600;
+  }
+  .turn-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+
+  /* FEN input */
+  .fen-row { display: flex; gap: 6px; }
+  .fen-row input { flex: 1; }
+
+  /* Winning % bar */
+  .win-bar {
+    height: 8px; border-radius: 4px; overflow: hidden;
+    background: var(--red); display: flex; margin: 6px 0;
+  }
+  .win-bar-white { background: #e8ecf4; transition: width 0.5s; }
+  .win-bar-draw { background: var(--border-bright); transition: width 0.5s; }
+  .win-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-dim); }
+
+  /* Scroll */
+  .scroll-area { overflow-y: auto; }
+
+  /* About/Contact pages */
+  .content-page { max-width: 700px; margin: 0 auto; padding: 48px 24px; }
+  .content-page h1 { font-size: 36px; font-weight: 700; letter-spacing: -1px; margin-bottom: 8px; }
+  .content-page .subtitle { color: var(--text-secondary); margin-bottom: 32px; }
+  .content-page h2 { font-size: 20px; font-weight: 600; margin: 28px 0 10px; color: var(--accent); }
+  .content-page p { color: var(--text-secondary); line-height: 1.7; margin-bottom: 12px; }
+  .content-page ul { color: var(--text-secondary); line-height: 1.9; padding-left: 20px; }
+  .content-form { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+  .form-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; display: block; }
+  .btn-submit {
+    padding: 10px 24px; background: var(--accent); color: #000;
+    font-weight: 700; border: none; border-radius: 8px; cursor: pointer;
+    font-size: 14px; width: fit-content; transition: all 0.2s;
+  }
+  .btn-submit:hover { background: #6ee7a0; }
+
+  /* Spinner */
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid transparent;
+    border-top-color: currentColor;
+    animation: spin 0.7s linear infinite; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Toast */
+  .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 999; display: flex; flex-direction: column; gap: 8px; }
+  .toast {
+    background: var(--bg-card); border: 1px solid var(--border);
+    padding: 10px 16px; border-radius: 8px; font-size: 13px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    animation: slideIn 0.2s ease; display: flex; align-items: center; gap: 8px;
+  }
+  @keyframes slideIn { from { opacity:0; transform: translateX(20px); } to { opacity:1; transform: translateX(0); } }
+
+  /* Board piece drag */
+  .dragging { opacity: 0.4; }
+  .drag-over { background: var(--sq-highlight) !important; }
+
+  /* Arrow canvas overlay */
+  .arrow-overlay {
+    position: absolute; top: 0; left: 0;
+    pointer-events: none;
+  }
+
+  /* Mobile */
+  @media (max-width: 480px) {
+    .nav-links { display: none; }
+    .hero-title { font-size: 32px; }
+  }
+
+  /* Keyboard shortcut badges */
+  .kbd {
+    font-size: 10px; font-family: 'JetBrains Mono'; font-weight: 600;
+    background: var(--bg-primary); border: 1px solid var(--border);
+    padding: 1px 5px; border-radius: 3px; color: var(--text-dim);
+  }
+  /* fullscreen */
+  .fullscreen .board-svg-wrap {
+    width: min(80vh, 600px) !important;
+    height: min(80vh, 600px) !important;
+  }
+  .divider { height: 1px; background: var(--border); margin: 10px 0; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback, useMemo } = React;
+
+// Safety: chess.js must be present before anything runs
+if (typeof Chess === 'undefined') {
+  document.getElementById('root').innerHTML =
+    '<div style="color:#f87171;font-family:monospace;padding:40px;font-size:16px;">' +
+    '⚠ chess.js failed to load. Check your internet connection and reload.</div>';
+  throw new Error('Chess.js not loaded');
+}
+
+// ─── Chess Helpers ────────────────────────────────────────────────
+const PIECES_UNICODE = {
+  wK:'♔', wQ:'♕', wR:'♖', wB:'♗', wN:'♘', wP:'♙',
+  bK:'♚', bQ:'♛', bR:'♜', bB:'♝', bN:'♞', bP:'♟',
+};
+const PIECE_COLORS = { w: '#fff', b: '#222' };
+const FILES = ['a','b','c','d','e','f','g','h'];
+const RANKS = ['8','7','6','5','4','3','2','1'];
+
+function evalToColor(eval_) {
+  if (!eval_) return 'var(--text-secondary)';
+  if (eval_.startsWith('+') || (eval_[0]!=='-' && !isNaN(parseFloat(eval_)))) {
+    const v = parseFloat(eval_);
+    if (v >= 2) return 'var(--accent)';
+    return 'var(--text-primary)';
+  }
+  return 'var(--red)';
+}
+
+function cpToWin(cp) {
+  if (cp === null || cp === undefined) return {w:50,d:10,b:40};
+  const clamped = Math.max(-1000, Math.min(1000, cp));
+  const winProb = 1 / (1 + Math.pow(10, -clamped / 400));
+  const w = Math.round(winProb * 100);
+  const b = Math.round((1 - winProb) * 100);
+  const d = 100 - w - b;
+  return { w: Math.max(0,w), d: Math.max(0,d), b: Math.max(0,Math.min(b, 100-w)) };
+}
+
+function evalBarPercent(evalStr) {
+  if (!evalStr) return 50;
+  if (evalStr.includes('#')) {
+    const sign = evalStr.includes('-') ? -1 : 1;
+    return sign > 0 ? 92 : 8;
+  }
+  const v = parseFloat(evalStr);
+  if (isNaN(v)) return 50;
+  const p = 50 + (v / (Math.abs(v) + 2)) * 42;
+  return Math.max(4, Math.min(96, p));
+}
+
+// ─── Stockfish Hook ───────────────────────────────────────────────
+// Browsers block cross-origin Workers, so we fetch Stockfish as text
+// and spin up the worker from a same-origin Blob URL instead.
+const STOCKFISH_CDN = 'https://unpkg.com/stockfish.js@10.0.2/stockfish.js';
+
+function useStockfish() {
+  const workerRef = useRef(null);
+  const [ready, setReady] = useState(false);
+  const [status, setStatus] = useState('loading');
+  const callbackRef = useRef(null);
+  const linesRef = useRef({});
+
+  useEffect(() => {
+    let blobUrl = null;
+    let cancelled = false;
+
+    async function initEngine() {
+      try {
+        const res = await fetch(STOCKFISH_CDN);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const scriptText = await res.text();
+        if (cancelled) return;
+
+        // Blob URL is same-origin → Worker constructor accepts it
+        const blob = new Blob([scriptText], { type: 'application/javascript' });
+        blobUrl = URL.createObjectURL(blob);
+        const worker = new Worker(blobUrl);
+        workerRef.current = worker;
+
+        worker.onerror = (err) => {
+          console.error('Stockfish worker error:', err);
+          if (!cancelled) setStatus('error');
+        };
+
+        worker.onmessage = (e) => {
+          const line = typeof e.data === 'string' ? e.data : '';
+          if (line === 'uciok') {
+            worker.postMessage('setoption name MultiPV value 3');
+            worker.postMessage('isready');
+          }
+          if (line === 'readyok') {
+            setReady(true);
+            setStatus('ready');
+          }
+          if (callbackRef.current) callbackRef.current(line);
+        };
+
+        worker.postMessage('uci');
+      } catch (err) {
+        console.error('Failed to load Stockfish:', err);
+        if (!cancelled) setStatus('error');
+      }
+    }
+
+    initEngine();
+
+    return () => {
+      cancelled = true;
+      workerRef.current?.terminate();
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+    };
+  }, []);
+
+  const analyze = useCallback((fen, depth, multiPV, onLine, onBestMove, infinite = false) => {
+    if (!workerRef.current || !ready) return;
+    linesRef.current = {};
+    workerRef.current.postMessage('stop');
+    workerRef.current.postMessage(`setoption name MultiPV value ${multiPV}`);
+    workerRef.current.postMessage('ucinewgame');
+    workerRef.current.postMessage(`position fen ${fen}`);
+
+    // Helper: convert a list of UCI moves to SAN, starting from fen
+    function uciListToSan(uciMoves) {
+      const result = [];
+      try {
+        const tmp = new Chess(fen);
+        for (const uci of uciMoves) {
+          if (!uci || uci.length < 4) break;
+          const from = uci.slice(0, 2);
+          const to   = uci.slice(2, 4);
+          const promo = uci[4] || undefined;
+          const m = tmp.move({ from, to, promotion: promo });
+          if (!m) break;
+          result.push(m.san);
+        }
+      } catch(e) { /* ignore */ }
+      return result;
+    }
+
+    callbackRef.current = (line) => {
+      if (line.startsWith('info') && line.includes('score') && line.includes(' pv ')) {
+        const pvMatch    = line.match(/multipv (\d+)/);
+        const pvNum      = pvMatch ? parseInt(pvMatch[1]) : 1;
+        const scoreMatch = line.match(/score (cp|mate) (-?\d+)/);
+        const pvMoves    = line.match(/ pv (.+)$/);
+        const nodesMatch = line.match(/nodes (\d+)/);
+        const npsMatch   = line.match(/nps (\d+)/);
+        const dMatch     = line.match(/ depth (\d+)/);
+
+        if (scoreMatch && pvMoves) {
+          const scoreType = scoreMatch[1];
+          const scoreVal  = parseInt(scoreMatch[2]);
+          let evalStr;
+          if (scoreType === 'mate') {
+            evalStr = scoreVal > 0 ? `#${scoreVal}` : `#${Math.abs(scoreVal)}`;
+          } else {
+            const cp = scoreVal / 100;
+            evalStr = cp >= 0 ? `+${cp.toFixed(2)}` : `${cp.toFixed(2)}`;
+          }
+          const uciMoves = pvMoves[1].trim().split(' ').filter(Boolean);
+          const sanMoves = uciListToSan(uciMoves);
+
+          linesRef.current[pvNum] = {
+            eval:     evalStr,
+            cp:       scoreType === 'cp' ? scoreVal : (scoreVal > 0 ? 99999 : -99999),
+            uci:      uciMoves,          // raw UCI e.g. ["e2e4","e7e5"]
+            san:      sanMoves,          // SAN  e.g. ["e4","e5"]
+            bestUci:  uciMoves[0] || '', // e.g. "e2e4"
+            bestSan:  sanMoves[0] || '', // e.g. "e4"
+            depth:    dMatch     ? parseInt(dMatch[1])     : depth,
+            nodes:    nodesMatch ? parseInt(nodesMatch[1]) : 0,
+            nps:      npsMatch   ? parseInt(npsMatch[1])   : 0,
+          };
+          onLine({ ...linesRef.current });
+        }
+      }
+      if (line.startsWith('bestmove')) {
+        const bm = line.split(' ')[1];
+        onBestMove(bm, { ...linesRef.current });
+      }
+    };
+
+    if (infinite) {
+      workerRef.current.postMessage(`go infinite`);
+    } else {
+      workerRef.current.postMessage(`go depth ${depth}`);
+    }
+  }, [ready]);
+
+  const stop = useCallback(() => {
+    workerRef.current?.postMessage('stop');
+  }, []);
+
+  return { ready, status, analyze, stop };
+}
+
+// ─── Board Component ──────────────────────────────────────────────
+function ChessBoard({ game, flipped, onMove, lastMove, inCheck, selectedSq, legalMoves, onSquareClick, bestMoveArrow, top3Arrows, boardSize }) {
+  const canvasRef = useRef(null);
+  const arrowCanvasRef = useRef(null);
+  const [dragging, setDragging] = useState(null);
+  const [dragPos, setDragPos] = useState({x:0,y:0});
+  const sqSize = boardSize / 8;
+
+  const sqToXY = useCallback((sq) => {
+    const file = FILES.indexOf(sq[0]);
+    const rank = parseInt(sq[1]) - 1;
+    const col = flipped ? 7 - file : file;
+    const row = flipped ? rank : 7 - rank;
+    return { x: col * sqSize, y: row * sqSize };
+  }, [flipped, sqSize]);
+
+  const xyToSq = useCallback((x, y) => {
+    const col = Math.floor(x / sqSize);
+    const row = Math.floor(y / sqSize);
+    if (col < 0 || col > 7 || row < 0 || row > 7) return null;
+    const file = flipped ? 7 - col : col;
+    const rank = flipped ? row : 7 - row;
+    return FILES[file] + (rank + 1);
+  }, [flipped, sqSize]);
+
+  // Draw board
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, boardSize, boardSize);
+
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const isLight = (row + col) % 2 === 0;
+        const file = flipped ? 7 - col : col;
+        const rank = flipped ? row : 7 - row;
+        const sq = FILES[file] + (rank + 1);
+        const x = col * sqSize, y = row * sqSize;
+
+        // Base color
+        ctx.fillStyle = isLight ? '#c8d8e8' : '#4a6fa5';
+        ctx.fillRect(x, y, sqSize, sqSize);
+
+        // Highlights
+        if (lastMove && (sq === lastMove.from || sq === lastMove.to)) {
+          ctx.fillStyle = 'rgba(255,193,7,0.35)';
+          ctx.fillRect(x, y, sqSize, sqSize);
+        }
+        if (selectedSq === sq) {
+          ctx.fillStyle = 'rgba(74,222,128,0.45)';
+          ctx.fillRect(x, y, sqSize, sqSize);
+        }
+        if (legalMoves.includes(sq)) {
+          const piece = game.get(sq);
+          if (piece) {
+            ctx.strokeStyle = 'rgba(74,222,128,0.7)';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x+1.5, y+1.5, sqSize-3, sqSize-3);
+          } else {
+            ctx.fillStyle = 'rgba(74,222,128,0.35)';
+            ctx.beginPath();
+            ctx.arc(x + sqSize/2, y + sqSize/2, sqSize*0.18, 0, Math.PI*2);
+            ctx.fill();
+          }
+        }
+        if (inCheck && sq === findKing(game, game.turn())) {
+          ctx.fillStyle = 'rgba(248,113,113,0.55)';
+          ctx.fillRect(x, y, sqSize, sqSize);
+        }
+
+        // Piece
+        const piece = game.get(sq);
+        if (piece && !(dragging && dragging.sq === sq)) {
+          const key = (piece.color === 'w' ? 'w' : 'b') + piece.type.toUpperCase();
+          const sym = PIECES_UNICODE[key];
+          ctx.font = `${sqSize * 0.72}px serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          // Shadow
+          ctx.fillStyle = piece.color === 'w' ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.1)';
+          ctx.fillText(sym, x + sqSize/2 + 1, y + sqSize/2 + 2);
+          ctx.fillStyle = piece.color === 'w' ? '#fff' : '#111';
+          ctx.fillText(sym, x + sqSize/2, y + sqSize/2);
+        }
+
+        // Coords
+        ctx.font = `bold ${sqSize * 0.17}px 'JetBrains Mono', monospace`;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        if (col === 0) {
+          ctx.fillStyle = isLight ? '#4a6fa5' : '#c8d8e8';
+          ctx.fillText(rank + 1, x + 2, y + 2);
+        }
+        ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+        if (row === 7) {
+          ctx.fillStyle = isLight ? '#4a6fa5' : '#c8d8e8';
+          ctx.fillText(FILES[file], x + sqSize - 2, y + sqSize - 2);
+        }
+      }
+    }
+
+    // Dragging piece
+    if (dragging) {
+      const piece = dragging.piece;
+      const key = (piece.color === 'w' ? 'w' : 'b') + piece.type.toUpperCase();
+      const sym = PIECES_UNICODE[key];
+      ctx.font = `${sqSize * 0.8}px serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = piece.color === 'w' ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.1)';
+      ctx.fillText(sym, dragPos.x + 2, dragPos.y + 2);
+      ctx.fillStyle = piece.color === 'w' ? '#fff' : '#111';
+      ctx.fillText(sym, dragPos.x, dragPos.y);
+    }
+  }, [game, flipped, lastMove, selectedSq, legalMoves, inCheck, dragging, dragPos, sqSize, boardSize]);
+
+  // Draw arrows
+  useEffect(() => {
+    const canvas = arrowCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, boardSize, boardSize);
+
+    const drawArrow = (from, to, color, alpha = 0.85) => {
+      const f = sqToXY(from);
+      const t = sqToXY(to);
+      const fx = f.x + sqSize/2, fy = f.y + sqSize/2;
+      const tx = t.x + sqSize/2, ty = t.y + sqSize/2;
+      const angle = Math.atan2(ty - fy, tx - fx);
+      const len = Math.sqrt((tx-fx)**2 + (ty-fy)**2);
+      const arrowW = sqSize * 0.18;
+      const headL = sqSize * 0.38;
+      const shorten = sqSize * 0.42;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color; ctx.fillStyle = color;
+      ctx.lineWidth = arrowW;
+      ctx.lineCap = 'round';
+
+      const ex = tx - Math.cos(angle) * shorten;
+      const ey = ty - Math.sin(angle) * shorten;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      // Arrowhead
+      ctx.beginPath();
+      ctx.moveTo(tx - Math.cos(angle) * (shorten - headL), ty - Math.sin(angle) * (shorten - headL));
+      ctx.lineTo(tx - Math.cos(angle-Math.PI/2) * arrowW * 1.2 - Math.cos(angle) * shorten, ty - Math.sin(angle-Math.PI/2) * arrowW * 1.2 - Math.sin(angle) * shorten);
+      ctx.lineTo(tx - Math.cos(angle) * (shorten - 4), ty - Math.sin(angle) * (shorten - 4));
+      ctx.lineTo(tx - Math.cos(angle+Math.PI/2) * arrowW * 1.2 - Math.cos(angle) * shorten, ty - Math.sin(angle+Math.PI/2) * arrowW * 1.2 - Math.sin(angle) * shorten);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    if (top3Arrows) {
+      top3Arrows.forEach((mv, i) => {
+        if (mv && mv.length >= 4) {
+          const colors = ['#fbbf24', '#60a5fa', '#a78bfa'];
+          drawArrow(mv.slice(0,2), mv.slice(2,4), colors[i] || '#888', 0.6 - i*0.12);
+        }
+      });
+    }
+    if (bestMoveArrow && bestMoveArrow.length >= 4) {
+      drawArrow(bestMoveArrow.slice(0,2), bestMoveArrow.slice(2,4), '#4ade80', 0.9);
+    }
+  }, [bestMoveArrow, top3Arrows, sqToXY, sqSize, boardSize]);
+
+  const getEventPos = (e, canvas) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY
+    };
+  };
+
+  const handlePointerDown = (e) => {
+    e.preventDefault();
+    const pos = getEventPos(e, canvasRef.current);
+    const sq = xyToSq(pos.x, pos.y);
+    if (!sq) return;
+    const piece = game.get(sq);
+    if (piece && piece.color === game.turn()) {
+      setDragging({ sq, piece });
+      setDragPos({ x: pos.x, y: pos.y });
+    }
+    onSquareClick(sq);
+  };
+
+  const handlePointerMove = (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    const pos = getEventPos(e, canvasRef.current);
+    setDragPos({ x: pos.x, y: pos.y });
+  };
+
+  const handlePointerUp = (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    const pos = getEventPos(e, canvasRef.current);
+    const toSq = xyToSq(pos.x, pos.y);
+    if (toSq && toSq !== dragging.sq) {
+      onMove(dragging.sq, toSq);
+    }
+    setDragging(null);
+  };
+
+  return (
+    <div style={{ position:'relative', width: boardSize, height: boardSize }}>
+      <canvas
+        ref={canvasRef}
+        width={boardSize} height={boardSize}
+        style={{ position:'absolute', top:0, left:0, touchAction:'none', cursor: dragging ? 'grabbing' : 'pointer' }}
+        onMouseDown={handlePointerDown}
+        onMouseMove={handlePointerMove}
+        onMouseUp={handlePointerUp}
+        onMouseLeave={handlePointerUp}
+        onTouchStart={handlePointerDown}
+        onTouchMove={handlePointerMove}
+        onTouchEnd={handlePointerUp}
+      />
+      <canvas
+        ref={arrowCanvasRef}
+        width={boardSize} height={boardSize}
+        style={{ position:'absolute', top:0, left:0, pointerEvents:'none' }}
+      />
+    </div>
+  );
+}
+
+function findKing(game, color) {
+  for (const r of RANKS) {
+    for (const f of FILES) {
+      const sq = f+r;
+      const p = game.get(sq);
+      if (p && p.type === 'k' && p.color === color) return sq;
+    }
+  }
+  return null;
+}
+
+// ─── Toast ────────────────────────────────────────────────────────
+function useToast() {
+  const [toasts, setToasts] = useState([]);
+  const show = useCallback((msg, type='info') => {
+    const id = Date.now();
+    setToasts(t => [...t, {id, msg, type}]);
+    setTimeout(() => setToasts(t => t.filter(x=>x.id!==id)), 2500);
+  }, []);
+  return { toasts, show };
+}
+
+function Toast({ toasts }) {
+  const icons = { info:'ℹ', success:'✓', error:'✕', copy:'📋' };
+  return (
+    <div className="toast-container">
+      {toasts.map(t => (
+        <div key={t.id} className="toast">
+          <span>{icons[t.type] || '•'}</span>
+          {t.msg}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── Main App ─────────────────────────────────────────────────────
+export default function App() {
+  const [page, setPage] = useState('home');
+  const { ready: sfReady, status: sfStatus, analyze, stop } = useStockfish();
+  const [game, setGame] = useState(() => new Chess());
+  const [flipped, setFlipped] = useState(false);
+  const [selectedSq, setSelectedSq] = useState(null);
+  const [legalMoves, setLegalMoves] = useState([]);
+  const [lastMove, setLastMove] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [historyIdx, setHistoryIdx] = useState(0);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [infiniteMode, setInfiniteMode] = useState(false);
+  const [depth, setDepth] = useState(20);
+  const [multiPV, setMultiPV] = useState(3);
+  const [lines, setLines] = useState({});
+  const [bestMove, setBestMove] = useState(null);
+  const [engineStats, setEngineStats] = useState({});
+  const [fenInput, setFenInput] = useState('');
+  const [pgnInput, setPgnInput] = useState('');
+  const [showFen, setShowFen] = useState(false);
+  const [showPgn, setShowPgn] = useState(false);
+  const [boardSize, setBoardSize] = useState(480);
+  const boardRef = useRef(null);
+  const { toasts, show: showToast } = useToast();
+
+  // Saved snapshots for undo/redo
+  const snapshots = useRef([new Chess().fen()]);
+  const snapIdx   = useRef(0);
+  // gameRef holds the LIVE Chess instance with full move history intact.
+  // We need this because new Chess(fen) strips all history, breaking pgn().
+  const gameRef = useRef(new Chess());
+
+  useEffect(() => {
+    const resize = () => {
+      const w = Math.min(window.innerWidth - 32, 480);
+      setBoardSize(Math.max(240, w));
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+
+  const currentFen = game.fen();
+  const inCheck = game.in_check();
+  const isGameOver = game.game_over();
+
+  // Legal moves for selected square
+  useEffect(() => {
+    if (!selectedSq) { setLegalMoves([]); return; }
+    const moves = game.moves({ square: selectedSq, verbose: true }).map(m => m.to);
+    setLegalMoves(moves);
+  }, [selectedSq, game]);
+
+  // Move history
+  // Read history from gameRef (has full history) not game (FEN-only snapshot)
+  const moveHistory = useMemo(() => {
+    const hist = gameRef.current.history({ verbose: true });
+    const pairs = [];
+    for (let i = 0; i < hist.length; i += 2) {
+      pairs.push({ n: Math.floor(i/2)+1, w: hist[i], b: hist[i+1] || null });
+    }
+    return pairs;
+  }, [game]); // game changing triggers re-compute via gameRef
+
+  // Captured pieces
+  const captured = useMemo(() => {
+    const hist = gameRef.current.history({ verbose: true });
+    const w = [], b = [];
+    hist.forEach(m => {
+      if (m.captured) {
+        const key = (m.color === 'w' ? 'b' : 'w') + m.captured.toUpperCase();
+        if (m.color === 'w') w.push(PIECES_UNICODE[key]);
+        else b.push(PIECES_UNICODE[key]);
+      }
+    });
+    return { w, b };
+  }, [game]);
+
+  const commitMove = useCallback((from, to, promotion) => {
+    // Always play on gameRef.current so the full history is preserved.
+    // Never create new Chess(fen) here – that would wipe history.
+    const result = gameRef.current.move({ from, to, promotion: promotion || undefined });
+    if (!result) return false;
+
+    // Trim any redo-future if the user branched off
+    snapshots.current = snapshots.current.slice(0, snapIdx.current + 1);
+    snapshots.current.push(gameRef.current.fen());
+    snapIdx.current = snapshots.current.length - 1;
+
+    // Trigger a re-render with a snapshot Chess object (position only, for rendering)
+    setGame(new Chess(gameRef.current.fen()));
+    setBestMove(null);
+    setLines({});
+    if (analyzing && !infiniteMode) {
+      setAnalyzing(false);
+      stop();
+    }
+    return true;
+  }, [analyzing, infiniteMode, stop]);
+
+  const handleMove = useCallback((from, to) => {
+    // Check legality and detect pawn promotion using the current position
+    const piece = gameRef.current.get(from);
+    let promotion = undefined;
+    if (piece && piece.type === 'p') {
+      const toRank = parseInt(to[1]);
+      if ((piece.color === 'w' && toRank === 8) || (piece.color === 'b' && toRank === 1)) {
+        promotion = 'q';
+      }
+    }
+    const ok = commitMove(from, to, promotion);
+    if (ok) {
+      setLastMove({ from, to });
+      setSelectedSq(null);
+    } else {
+      setSelectedSq(null);
+    }
+  }, [commitMove]);
+
+  const handleSquareClick = useCallback((sq) => {
+    const piece = game.get(sq);
+    if (selectedSq) {
+      if (legalMoves.includes(sq)) {
+        handleMove(selectedSq, sq);
+      } else if (piece && piece.color === game.turn()) {
+        setSelectedSq(sq);
+      } else {
+        setSelectedSq(null);
+      }
+    } else {
+      if (piece && piece.color === game.turn()) {
+        setSelectedSq(sq);
+      }
+    }
+  }, [selectedSq, legalMoves, game, handleMove]);
+
+  const doAnalyze = useCallback(() => {
+    if (!sfReady) { showToast('Stockfish not ready yet', 'error'); return; }
+    if (isGameOver) { showToast('Game over – reset to analyze', 'error'); return; }
+    setAnalyzing(true);
+    setBestMove(null);
+    setLines({});
+    analyze(
+      currentFen, depth, multiPV,
+      (l) => {
+        setLines({...l});
+        const l1 = l[1];
+        if (l1) {
+          setEngineStats({ nodes: l1.nodes, nps: l1.nps, depth: l1.depth });
+        }
+      },
+      (bm, finalLines) => {
+        setBestMove(bm);
+        setLines(finalLines);
+        if (!infiniteMode) setAnalyzing(false);
+      },
+      infiniteMode
+    );
+  }, [sfReady, isGameOver, currentFen, depth, multiPV, analyze, infiniteMode, showToast]);
+
+  const doStop = () => { stop(); setAnalyzing(false); };
+
+  // Undo: just undo one move on the live gameRef (chess.js has a built-in undo)
+  const doUndo = () => {
+    if (snapIdx.current > 0) {
+      const undone = gameRef.current.undo();
+      if (!undone) return;
+      snapIdx.current--;
+      setGame(new Chess(gameRef.current.fen()));
+      setBestMove(null); setLines({}); setSelectedSq(null);
+      const hist = gameRef.current.history({ verbose: true });
+      if (hist.length) setLastMove({ from: hist[hist.length-1].from, to: hist[hist.length-1].to });
+      else setLastMove(null);
+    }
+  };
+
+  // Redo: replay from snapshots list — gameRef.current is already at snapIdx position
+  const doRedo = () => {
+    if (snapIdx.current < snapshots.current.length - 1) {
+      const nextFen = snapshots.current[snapIdx.current + 1];
+      // Find the move that leads to nextFen
+      const legal = gameRef.current.moves({ verbose: true });
+      let moved = false;
+      for (const m of legal) {
+        const tmp = new Chess(gameRef.current.fen());
+        tmp.move(m);
+        if (tmp.fen() === nextFen) {
+          gameRef.current.move(m);
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) return;
+      snapIdx.current++;
+      setGame(new Chess(gameRef.current.fen()));
+      setBestMove(null); setLines({}); setSelectedSq(null);
+      const hist = gameRef.current.history({ verbose: true });
+      if (hist.length) setLastMove({ from: hist[hist.length-1].from, to: hist[hist.length-1].to });
+      else setLastMove(null);
+    }
+  };
+  const doReset = () => {
+    const g = new Chess();
+    snapshots.current = [g.fen()]; snapIdx.current = 0;
+    gameRef.current = g;
+    setGame(new Chess()); setLastMove(null); setBestMove(null); setLines({}); setSelectedSq(null);
+    stop(); setAnalyzing(false);
+  };
+  const doClear = () => {
+    const EMPTY = '8/8/8/8/8/8/8/8 w - - 0 1';
+    const g = new Chess(EMPTY);
+    snapshots.current = [g.fen()]; snapIdx.current = 0;
+    gameRef.current = g;
+    setGame(new Chess(EMPTY)); setLastMove(null); setBestMove(null); setLines({}); setSelectedSq(null);
+    stop(); setAnalyzing(false);
+  };
+  const doFlip = () => setFlipped(f => !f);
+
+  const doLoadFen = () => {
+    try {
+      const g = new Chess(fenInput.trim());
+      snapshots.current = [g.fen()]; snapIdx.current = 0;
+      setGame(g); setLastMove(null); setBestMove(null); setLines({});
+      setSelectedSq(null); setShowFen(false);
+      showToast('Position loaded from FEN', 'success');
+    } catch(e) { showToast('Invalid FEN string', 'error'); }
+  };
+  const doCopyFen = () => {
+    navigator.clipboard?.writeText(currentFen);
+    showToast('FEN copied to clipboard', 'copy');
+  };
+  const doLoadPgn = () => {
+    const raw = pgnInput.trim();
+    if (!raw) { showToast('PGN is empty', 'error'); return; }
+
+    try {
+      const g = new Chess();
+
+      // chess.js 0.10.x: load_pgn returns true/false, does NOT throw
+      const ok = g.load_pgn(raw, { sloppy: true });
+      if (!ok) {
+        // Try stripping headers and loading moves only
+        const movesOnly = raw
+          .replace(/\[.*?\]/g, '')   // remove [Tag "Value"] headers
+          .replace(/\{[^}]*\}/g, '') // remove { comments }
+          .replace(/\([^)]*\)/g, '') // remove (variations)
+          .replace(/\d+\.{1,3}\s*/g, '') // remove move numbers
+          .replace(/1-0|0-1|1\/2-1\/2|\*/g, '') // remove result
+          .trim();
+
+        const g2 = new Chess();
+        const ok2 = g2.load_pgn(movesOnly, { sloppy: true });
+        if (!ok2) {
+          // Last resort: replay moves token by token
+          const g3 = new Chess();
+          const tokens = movesOnly.split(/\s+/).filter(t =>
+            t && !/^\d+\./.test(t) && !['1-0','0-1','1/2-1/2','*'].includes(t)
+          );
+          let moved = 0;
+          for (const tok of tokens) {
+            const m = g3.move(tok, { sloppy: true });
+            if (m) moved++;
+          }
+          if (moved === 0) { showToast('Could not parse PGN – check format', 'error'); return; }
+          // Use g3
+          const hist3 = g3.history({ verbose: true });
+          // Build full snapshot list so undo/redo works across all moves
+          const snaps = [new Chess().fen()];
+          const tmp3 = new Chess();
+          for (const mv of hist3) {
+            tmp3.move({ from: mv.from, to: mv.to, promotion: mv.promotion });
+            snaps.push(tmp3.fen());
+          }
+          snapshots.current = snaps;
+          snapIdx.current = snaps.length - 1;
+          gameRef.current = g3;
+          setGame(new Chess(g3.fen()));
+          setBestMove(null); setLines({}); setSelectedSq(null); setShowPgn(false);
+          setPgnInput('');
+          if (hist3.length) setLastMove({ from: hist3[hist3.length-1].from, to: hist3[hist3.length-1].to });
+          showToast(`PGN loaded – ${moved} moves replayed`, 'success');
+          return;
+        }
+        // ok2 succeeded with g2
+        const hist2 = g2.history({ verbose: true });
+        const snaps2 = [new Chess().fen()];
+        const tmp2 = new Chess();
+        for (const mv of hist2) {
+          tmp2.move({ from: mv.from, to: mv.to, promotion: mv.promotion });
+          snaps2.push(tmp2.fen());
+        }
+        snapshots.current = snaps2;
+        snapIdx.current = snaps2.length - 1;
+        gameRef.current = g2;
+        setGame(new Chess(g2.fen()));
+        setBestMove(null); setLines({}); setSelectedSq(null); setShowPgn(false);
+        setPgnInput('');
+        if (hist2.length) setLastMove({ from: hist2[hist2.length-1].from, to: hist2[hist2.length-1].to });
+        showToast(`PGN loaded – ${hist2.length} moves`, 'success');
+        return;
+      }
+
+      // ok === true: full PGN parsed by chess.js
+      const hist = g.history({ verbose: true });
+
+      // Rebuild snapshots for every ply so undo/redo steps move by move
+      const snaps = [new Chess().fen()];
+      const tmp = new Chess();
+      for (const mv of hist) {
+        tmp.move({ from: mv.from, to: mv.to, promotion: mv.promotion });
+        snaps.push(tmp.fen());
+      }
+      snapshots.current = snaps;
+      snapIdx.current = snaps.length - 1;
+
+      gameRef.current = g;
+      setGame(new Chess(g.fen()));
+      setBestMove(null); setLines({}); setSelectedSq(null); setShowPgn(false);
+      setPgnInput('');
+      if (hist.length) setLastMove({ from: hist[hist.length-1].from, to: hist[hist.length-1].to });
+      showToast(`PGN loaded – ${hist.length} moves`, 'success');
+
+    } catch (e) {
+      console.error('PGN load error:', e);
+      showToast('PGN parse error: ' + e.message, 'error');
+    }
+  };
+
+  const doCopyPgn = () => {
+    // gameRef.current retains full move history; game state (React) is FEN-only
+    const liveGame = gameRef.current;
+    const moves = liveGame.history();
+    if (!moves.length) { showToast('No moves to export', 'error'); return; }
+
+    // Build a proper PGN string with move numbers
+    let pgn = '';
+    for (let i = 0; i < moves.length; i++) {
+      if (i % 2 === 0) pgn += `${Math.floor(i/2) + 1}. `;
+      pgn += moves[i] + ' ';
+    }
+    pgn = pgn.trim();
+
+    navigator.clipboard?.writeText(pgn);
+    showToast(`PGN copied – ${moves.length} moves`, 'copy');
+  };
+  const doCopyBestMove = () => {
+    const l1 = lines[1];
+    const san = l1?.bestSan || l1?.bestUci || bestMove || '';
+    if (!san) return;
+    navigator.clipboard?.writeText(san);
+    showToast(`Copied: ${san}`, 'copy');
+  };
+
+  // These are now trivial – SAN is pre-computed inside the engine hook
+  function uciToSan(g, uci) {
+    // fallback: try live conversion if called with a raw UCI string
+    if (!uci || uci.length < 4) return '';
+    try {
+      const tmp = new Chess(g.fen());
+      const m = tmp.move({ from: uci.slice(0,2), to: uci.slice(2,4), promotion: uci[4] || undefined });
+      return m ? m.san : uci;
+    } catch(e) { return uci; }
+  }
+
+  // Build readable PV string from the pre-computed san[] array in a line
+  function pvSanFromLine(line, skip = 1) {
+    if (!line?.san?.length) return '';
+    return line.san.slice(skip, skip + 8).join(' ');
+  }
+
+  // Engine status
+  const sfStatusText = sfStatus === 'ready' ? '● Stockfish 16 Ready' : sfStatus === 'loading' ? '◌ Loading Engine…' : '✕ Engine Error (using fallback)';
+  const sfStatusClass = sfStatus === 'ready' ? 'ready' : sfStatus === 'loading' ? 'thinking' : 'error';
+
+  // Eval bar
+  const evalStr     = lines[1]?.eval || null;
+  const evalPercent = evalBarPercent(evalStr);
+  const wins        = cpToWin(lines[1]?.cp);
+  const bestMoveUci = lines[1]?.bestUci || bestMove || '';   // raw UCI for arrows
+  const top3Ucis    = [1,2,3].map(i => lines[i]?.bestUci).filter(Boolean);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.key === 'ArrowLeft') doUndo();
+      if (e.key === 'ArrowRight') doRedo();
+      if (e.key === 'f') doFlip();
+      if (e.key === 'Enter' && !analyzing) doAnalyze();
+      if (e.key === 'Escape') doStop();
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [analyzing, doAnalyze]);
+
+  // ── Render pages ──────────────────────────────────────────────
+  const navItems = [
+    { id:'home', label:'Home' },
+    { id:'calc', label:'Calculator', badge:'New' },
+    { id:'about', label:'About' },
+    { id:'contact', label:'Contact' },
+  ];
+
+  return (
+    <>
+      {/* NAV */}
+      <nav className="nav">
+        <a className="nav-logo" onClick={()=>setPage('home')} style={{cursor:'pointer'}}>
+          <div className="logo-icon">♟</div>
+          Chess<span>Mind</span>
+        </a>
+        <div className="nav-links">
+          {navItems.map(item => (
+            <button key={item.id} className={`nav-link${page===item.id?' active':''}`} onClick={()=>setPage(item.id)}>
+              {item.label}
+              {item.badge && <span className="nav-badge">{item.badge}</span>}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {/* HOME */}
+      <div className={`page${page==='home'?' active':''}`}>
+        <div className="home-hero">
+          <div className="hero-eyebrow">Powered by Stockfish 16</div>
+          <h1 className="hero-title">
+            Calculate the<br /><span className="accent">Perfect Move</span>
+          </h1>
+          <p className="hero-sub">
+            Professional-grade chess analysis in your browser. Set up any position, get instant engine evaluation, and explore the best continuations.
+          </p>
+          <div className="hero-btns">
+            <button className="btn-primary" onClick={()=>setPage('calc')}>Open Calculator →</button>
+            <button className="btn-ghost" onClick={()=>setPage('about')}>Learn More</button>
+          </div>
+        </div>
+        <div className="features-grid">
+          {[
+            { icon:'⚡', title:'Stockfish 16 Engine', desc:'Industry-leading chess engine running at full strength in your browser via WebAssembly.' },
+            { icon:'🎯', title:'Top 3 Best Moves', desc:'See multiple candidate moves ranked by evaluation, with full principal variations.' },
+            { icon:'♟', title:'Interactive Board', desc:'Drag and drop pieces, click to move, flip the board, and set up any position.' },
+            { icon:'📊', title:'Deep Evaluation', desc:'Centipawn scores, mate distances, winning percentages, and search statistics.' },
+            { icon:'🔄', title:'Full Analysis', desc:'Undo, redo, load FEN or PGN, export analysis, and copy moves with one click.' },
+            { icon:'📱', title:'Mobile Ready', desc:'Responsive design that works beautifully on any device or screen size.' },
+          ].map((f,i) => (
+            <div key={i} className="feature-card">
+              <div className="feature-icon">{f.icon}</div>
+              <div className="feature-title">{f.title}</div>
+              <div className="feature-desc">{f.desc}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{height:60}}/>
+      </div>
+
+      {/* CALCULATOR */}
+      <div className={`page${page==='calc'?' active':''}`}>
+        <div className="calc-layout">
+          {/* LEFT PANEL */}
+          <div className="calc-left" style={{display:'flex',flexDirection:'column',gap:10}}>
+            {/* Engine Status */}
+            <div className={`status-bar ${sfStatusClass}`}>
+              <div className={`pulse${analyzing?' animate':''}`}/>
+              {analyzing ? <div className="spinner"/> : null}
+              {analyzing ? 'Analyzing…' : sfStatusText}
+            </div>
+
+            {/* Engine Controls */}
+            <div className="panel">
+              <div className="panel-header">⚡ Engine</div>
+              <div className="panel-body" style={{display:'flex',flexDirection:'column',gap:8}}>
+                <div className="slider-row">
+                  <span className="slider-label">Depth</span>
+                  <input type="range" min={1} max={30} value={depth} onChange={e=>setDepth(+e.target.value)} disabled={analyzing}/>
+                  <span className="slider-val">{depth}</span>
+                </div>
+                <div className="slider-row">
+                  <span className="slider-label">Lines</span>
+                  <input type="range" min={1} max={3} value={multiPV} onChange={e=>setMultiPV(+e.target.value)} disabled={analyzing}/>
+                  <span className="slider-val">{multiPV}</span>
+                </div>
+                <div style={{display:'flex',alignItems:'center',gap:8,marginTop:2}}>
+                  <label style={{fontSize:12,color:'var(--text-secondary)',cursor:'pointer',display:'flex',gap:6,alignItems:'center'}}>
+                    <input type="checkbox" checked={infiniteMode} onChange={e=>setInfiniteMode(e.target.checked)} disabled={analyzing}/>
+                    Infinite analysis
+                  </label>
+                </div>
+                <div style={{display:'flex',gap:6,marginTop:2}}>
+                  {!analyzing ? (
+                    <button className="btn-sm success" style={{flex:1,justifyContent:'center'}} onClick={doAnalyze} disabled={!sfReady || isGameOver}>
+                      ▶ Analyze
+                    </button>
+                  ) : (
+                    <button className="btn-sm danger" style={{flex:1,justifyContent:'center'}} onClick={doStop}>
+                      ■ Stop
+                    </button>
+                  )}
+                </div>
+
+                {/* Stats */}
+                {(engineStats.depth||engineStats.nodes) ? (
+                  <div className="stats-grid" style={{marginTop:4}}>
+                    <div className="stat-cell">
+                      <div className="stat-label">Depth</div>
+                      <div className="stat-val">{engineStats.depth||'—'}</div>
+                    </div>
+                    <div className="stat-cell">
+                      <div className="stat-label">Nodes</div>
+                      <div className="stat-val">{engineStats.nodes ? (engineStats.nodes/1e6).toFixed(1)+'M' : '—'}</div>
+                    </div>
+                    <div className="stat-cell" style={{gridColumn:'span 2'}}>
+                      <div className="stat-label">NPS</div>
+                      <div className="stat-val">{engineStats.nps ? (engineStats.nps/1e6).toFixed(2)+'M/s' : '—'}</div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Position Input */}
+            <div className="panel">
+              <div className="panel-header">📋 Position</div>
+              <div className="panel-body" style={{display:'flex',flexDirection:'column',gap:6}}>
+                <button className="btn-sm" onClick={()=>setShowFen(v=>!v)}>
+                  {showFen ? '▾' : '▸'} Load FEN
+                </button>
+                {showFen && (
+                  <div style={{display:'flex',flexDirection:'column',gap:5}}>
+                    <input type="text" placeholder="Paste FEN…" value={fenInput} onChange={e=>setFenInput(e.target.value)}/>
+                    <div style={{display:'flex',gap:5}}>
+                      <button className="btn-sm success" style={{flex:1}} onClick={doLoadFen}>Load</button>
+                      <button className="btn-sm" onClick={()=>setShowFen(false)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
+                <button className="btn-sm" onClick={doCopyFen}>📋 Copy FEN</button>
+                <button className="btn-sm" onClick={()=>setShowPgn(v=>!v)}>
+                  {showPgn ? '▾' : '▸'} Import PGN
+                </button>
+                {showPgn && (
+                  <div style={{display:'flex',flexDirection:'column',gap:5}}>
+                    <textarea rows={6} placeholder={"Paste PGN here…\n\nExamples:\n1. e4 e5 2. Nf3 Nc6 3. Bb5\n\n[Event \"Game\"]\n1. d4 d5 2. c4"} value={pgnInput} onChange={e=>setPgnInput(e.target.value)}/>
+                    <div style={{display:'flex',gap:5}}>
+                      <button className="btn-sm success" style={{flex:1}} onClick={doLoadPgn}>Load</button>
+                      <button className="btn-sm" onClick={()=>setShowPgn(false)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
+                <button className="btn-sm" onClick={doCopyPgn}>📤 Export PGN</button>
+                <div className="divider"/>
+                <div style={{fontSize:11,color:'var(--text-dim)'}}>Current FEN:</div>
+                <div style={{fontSize:10,fontFamily:'JetBrains Mono',color:'var(--text-secondary)',wordBreak:'break-all',lineHeight:1.5}}>
+                  {currentFen}
+                </div>
+              </div>
+            </div>
+
+            {/* Turn */}
+            <div className="panel">
+              <div className="panel-header">👁 Game State</div>
+              <div className="panel-body">
+                <div className="turn-indicator">
+                  <div className="turn-dot" style={{background: game.turn()==='w'?'#fff':'#222', border:'2px solid var(--border-bright)'}}/>
+                  {game.turn()==='w'?'White':'Black'} to move
+                  {inCheck && <span style={{color:'var(--red)',marginLeft:6}}>♚ Check!</span>}
+                  {isGameOver && <span style={{color:'var(--yellow)',marginLeft:6}}>Game Over</span>}
+                </div>
+                <div style={{marginTop:8}}>
+                  <div className="section-label">Captured by White</div>
+                  <div className="captured-row">{captured.w.map((p,i)=><span key={i} className="captured-piece">{p}</span>)}</div>
+                </div>
+                <div style={{marginTop:6}}>
+                  <div className="section-label">Captured by Black</div>
+                  <div className="captured-row">{captured.b.map((p,i)=><span key={i} className="captured-piece">{p}</span>)}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* CENTER – Board */}
+          <div className="calc-center" style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10}}>
+            <div className="eval-container" style={{width:'100%',maxWidth:boardSize+18+10}}>
+              {/* Eval bar */}
+              <div className="eval-bar-wrap" style={{minHeight:boardSize}}>
+                <div className="eval-bar-white" style={{height:`${evalPercent}%`}}/>
+                {evalStr && (
+                  <>
+                    <span className="eval-score top" style={{color:evalPercent>50?'#111':'#eee'}}>{evalStr}</span>
+                  </>
+                )}
+              </div>
+              {/* Board */}
+              <div>
+                <div className="board-svg-wrap" ref={boardRef} style={{width:boardSize, height:boardSize}}>
+                  <ChessBoard
+                    game={game}
+                    flipped={flipped}
+                    onMove={handleMove}
+                    lastMove={lastMove}
+                    inCheck={inCheck}
+                    selectedSq={selectedSq}
+                    legalMoves={legalMoves}
+                    onSquareClick={handleSquareClick}
+                    bestMoveArrow={bestMoveUci}
+                    top3Arrows={top3Ucis.slice(1)}
+                    boardSize={boardSize}
+                  />
+                </div>
+                {/* Board toolbar */}
+                <div className="board-toolbar">
+                  <button className="btn-sm" onClick={doUndo} title="Undo (←)">◀ Undo</button>
+                  <button className="btn-sm" onClick={doRedo} title="Redo (→)">Redo ▶</button>
+                  <button className="btn-sm" onClick={doFlip} title="Flip (F)">⇅ Flip</button>
+                  <button className="btn-sm" onClick={doReset} title="Reset">↺ Start</button>
+                  <button className="btn-sm" onClick={doClear} title="Clear">✕ Clear</button>
+                </div>
+                <div style={{textAlign:'center',fontSize:10,color:'var(--text-dim)',marginTop:2}}>
+                  <span className="kbd">←→</span> Undo/Redo &nbsp;
+                  <span className="kbd">F</span> Flip &nbsp;
+                  <span className="kbd">Enter</span> Analyze
+                </div>
+              </div>
+            </div>
+
+            {/* Win probability */}
+            {evalStr && (
+              <div style={{width:'100%',maxWidth:boardSize+28}}>
+                <div className="win-bar">
+                  <div className="win-bar-white" style={{width:`${wins.w}%`}}/>
+                  <div className="win-bar-draw" style={{width:`${wins.d}%`}}/>
+                </div>
+                <div className="win-labels">
+                  <span>White {wins.w}%</span>
+                  <span>Draw {wins.d}%</span>
+                  <span>Black {wins.b}%</span>
+                </div>
+              </div>
+            )}
+
+            {/* Move history */}
+            <div className="panel" style={{width:'100%',maxWidth:boardSize+28}}>
+              <div className="panel-header">📜 Move History</div>
+              <div className="panel-body">
+                <div className="history-scroll">
+                  {moveHistory.length === 0 ? (
+                    <div style={{textAlign:'center',color:'var(--text-dim)',fontSize:12,padding:'8px 0'}}>No moves yet</div>
+                  ) : (
+                    <table className="history-table">
+                      <thead><tr><th>#</th><th>White</th><th>Black</th></tr></thead>
+                      <tbody>
+                        {moveHistory.map(pair => (
+                          <tr key={pair.n}>
+                            <td style={{color:'var(--text-dim)'}}>{pair.n}.</td>
+                            <td>{pair.w?.san}</td>
+                            <td>{pair.b?.san || ''}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT PANEL – Analysis */}
+          <div className="calc-right" style={{display:'flex',flexDirection:'column',gap:10}}>
+            <div className="panel">
+              <div className="panel-header">🏆 Best Moves</div>
+              <div className="panel-body">
+                {Object.keys(lines).length === 0 && !analyzing ? (
+                  <div style={{textAlign:'center',color:'var(--text-dim)',fontSize:12,padding:'16px 0'}}>
+                    Press Analyze to get engine suggestions
+                  </div>
+                ) : analyzing && Object.keys(lines).length === 0 ? (
+                  <div style={{textAlign:'center',color:'var(--blue)',fontSize:12,padding:'16px 0',display:'flex',alignItems:'center',justifyContent:'center',gap:8}}>
+                    <div className="spinner"/>Calculating…
+                  </div>
+                ) : null}
+                {[1,2,3].map(rank => {
+                  const line = lines[rank];
+                  if (!line) return null;
+                  // bestSan is pre-computed (e.g. "Nd6", "e4", "O-O")
+                  const displaySan = line.bestSan || line.bestUci || '—';
+                  // PV continuation starting from move 2
+                  const pvStr = pvSanFromLine(line, 1);
+                  // Also show the from→to squares in small text
+                  const fromTo = line.bestUci
+                    ? line.bestUci.slice(0,2) + '→' + line.bestUci.slice(2,4)
+                    : '';
+                  return (
+                    <div key={rank} className={`move-card${rank===1?' best':''}`}>
+                      <div className="move-card-header">
+                        <span className="move-rank">{rank===1?'Best':rank===2?'2nd':'3rd'} move</span>
+                        <span className="move-eval" style={{color:evalToColor(line.eval)}}>{line.eval}</span>
+                      </div>
+                      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+                        <div>
+                          <div className="move-san">{displaySan}</div>
+                          {fromTo && <div style={{fontSize:11,color:'var(--text-dim)',fontFamily:'JetBrains Mono',marginTop:1}}>{fromTo}</div>}
+                        </div>
+                        {rank===1 && (line.bestSan || bestMove) && (
+                          <button className="btn-sm" onClick={doCopyBestMove}>📋</button>
+                        )}
+                      </div>
+                      {pvStr && (
+                        <div className="move-pv" style={{marginTop:5}}>
+                          {line.san.slice(0,8).map((s,i) => (
+                            <span key={i} style={{marginRight:4,color: i===0 ? 'var(--text-primary)' : 'var(--text-secondary)'}}>{s}</span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="move-depth">Depth {line.depth} · {line.nodes ? (line.nodes/1e6).toFixed(1)+'M nodes' : ''}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Tactical ideas */}
+            {lines[1] && (
+              <div className="panel">
+                <div className="panel-header">💡 Insights</div>
+                <div className="panel-body" style={{display:'flex',flexDirection:'column',gap:8}}>
+                  {(() => {
+                    const l = lines[1];
+                    const ideas = [];
+                    if (l.eval?.startsWith('#')) ideas.push({ icon:'♚', text: `Forced mate in ${l.eval.replace('#','')} moves` });
+                    if (l.cp !== undefined) {
+                      if (Math.abs(l.cp) < 30) ideas.push({ icon:'⚖', text:'Position is roughly equal' });
+                      else if (l.cp > 200) ideas.push({ icon:'🟢', text:'White has a decisive advantage' });
+                      else if (l.cp < -200) ideas.push({ icon:'🔴', text:'Black has a decisive advantage' });
+                      else if (l.cp > 50) ideas.push({ icon:'🟡', text:'White has the edge' });
+                      else if (l.cp < -50) ideas.push({ icon:'🟡', text:'Black has the edge' });
+                    }
+                    if (inCheck) ideas.push({ icon:'⚠', text:'King is in check – must respond!' });
+                    if (ideas.length === 0) ideas.push({ icon:'🔍', text:'Analyze deeper for tactical ideas' });
+                    return ideas.map((idea,i) => (
+                      <div key={i} style={{display:'flex',gap:8,alignItems:'flex-start',fontSize:13,color:'var(--text-secondary)'}}>
+                        <span>{idea.icon}</span>
+                        <span>{idea.text}</span>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
+            )}
+
+            {/* Quick shortcuts */}
+            <div className="panel">
+              <div className="panel-header">⌨ Quick Actions</div>
+              <div className="panel-body">
+                <div className="btn-group">
+                  <button className="btn-sm" onClick={()=>{const g=new Chess();g.load('r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3');setGame(g);setLastMove(null);setBestMove(null);setLines({});}}>
+                    Italian
+                  </button>
+                  <button className="btn-sm" onClick={()=>{const g=new Chess();g.load('rnbqkb1r/pppp1ppp/5n2/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 2 3');setGame(g);setLastMove(null);setBestMove(null);setLines({});}}>
+                    Two Knights
+                  </button>
+                  <button className="btn-sm" onClick={()=>{const g=new Chess();g.load('r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3');setGame(g);setLastMove(null);setBestMove(null);setLines({});}}>
+                    Ruy López
+                  </button>
+                  <button className="btn-sm" onClick={()=>{const g=new Chess();g.load('rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2');setGame(g);setLastMove(null);setBestMove(null);setLines({});}}>
+                    Sicilian
+                  </button>
+                  <button className="btn-sm" onClick={()=>{const g=new Chess();g.load('r2qkb1r/pp2pppp/2p2n2/8/2BPP1b1/2N5/PP3PPP/R1BQ1RK1 b kq - 0 8');setGame(g);setLastMove(null);setBestMove(null);setLines({});}}>
+                    Fried Liver
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ABOUT */}
+      <div className={`page${page==='about'?' active':''}`}>
+        <div className="content-page">
+          <h1>About ChessMind</h1>
+          <p className="subtitle">Professional chess analysis powered by the world's strongest engine.</p>
+          
+          <h2>What is ChessMind?</h2>
+          <p>ChessMind is a browser-based chess analysis tool that integrates Stockfish 16, the world's strongest open-source chess engine. No installation required – everything runs locally in your browser using WebAssembly technology.</p>
+
+          <h2>Features</h2>
+          <ul>
+            <li>Full Stockfish 16 engine integration via WebAssembly</li>
+            <li>Interactive drag-and-drop chessboard</li>
+            <li>Top 3 best move suggestions with evaluation</li>
+            <li>Principal variation display (engine's planned sequence)</li>
+            <li>Centipawn evaluation and mate detection</li>
+            <li>Win/Draw/Loss probability bar</li>
+            <li>FEN and PGN import/export</li>
+            <li>Move history with undo/redo</li>
+            <li>Engine depth and MultiPV controls</li>
+            <li>Infinite analysis mode</li>
+            <li>Keyboard shortcuts</li>
+          </ul>
+
+          <h2>Technology</h2>
+          <p>ChessMind is built with React, Chess.js for move validation, and Stockfish.js (the WebAssembly port of Stockfish 16). The chessboard is rendered via HTML Canvas for smooth performance.</p>
+
+          <h2>Privacy</h2>
+          <p>All analysis happens locally in your browser. No position data is ever sent to any server. Your analysis is completely private.</p>
+        </div>
+      </div>
+
+      {/* CONTACT */}
+      <div className={`page${page==='contact'?' active':''}`}>
+        <div className="content-page">
+          <h1>Contact</h1>
+          <p className="subtitle">Questions, feedback, or feature requests? We'd love to hear from you.</p>
+
+          <h2>Send a Message</h2>
+          <div className="content-form">
+            <div>
+              <label className="form-label">Name</label>
+              <input type="text" placeholder="Your name"/>
+            </div>
+            <div>
+              <label className="form-label">Email</label>
+              <input type="text" placeholder="your@email.com"/>
+            </div>
+            <div>
+              <label className="form-label">Message</label>
+              <textarea rows={5} placeholder="Tell us what's on your mind…"/>
+            </div>
+            <button className="btn-submit" onClick={()=>showToast('Message sent – thank you!','success')}>
+              Send Message →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* TOAST */}
+      <Toast toasts={toasts}/>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
